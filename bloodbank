@@ -1,0 +1,255 @@
+#include <iostream>
+#include <fstream>
+#include <vector>
+#include <string>
+#include <sstream>
+#include <limits>
+#include <map> // Inventory summary
+
+// Donation structure to hold donation data
+struct Donation {
+    std::string donationID;
+    std::string donorName;
+    std::string bloodGroup;
+    std::string donationDate;
+    int quantity; // (ml)
+    std::string status; // "Available" or "Issued"
+
+    // Constructor
+    Donation(std::string id, std::string name, std::string group, std::string date, int qty)
+        : donationID(id), donorName(name), bloodGroup(group), donationDate(date), quantity(qty), status("Available") {}
+};
+
+// --- Function Prototypes ---
+void displayMenu();
+void addDonation(std::vector<Donation>& inventory);
+void searchDonation(const std::vector<Donation>& inventory);
+void viewAllDonations(const std::vector<Donation>& inventory);
+void viewInventorySummary(const std::vector<Donation>& inventory);
+void issueBlood(std::vector<Donation>& inventory);
+void loadData(std::vector<Donation>& inventory, const std::string& filename);
+void saveData(const std::vector<Donation>& inventory, const std::string& filename);
+
+// --- Main Function ---
+int main() {
+    std::vector<Donation> inventory;
+    const std::string filename = "blood_bank_data.csv";
+
+    // Load existing data from the file
+    loadData(inventory, filename);
+
+    int choice;
+    do {
+        displayMenu();
+        std::cout << "Enter your choice: ";
+        std::cin >> choice;
+
+        // Handle non-integer input
+        if (std::cin.fail()) {
+            std::cin.clear();
+            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+            choice = -1; // Invalid choice
+        }
+
+        // Clear the input buffer
+        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+
+        switch (choice) {
+            case 1:
+                addDonation(inventory);
+                break;
+            case 2:
+                searchDonation(inventory);
+                break;
+            case 3:
+                viewAllDonations(inventory);
+                break;
+            case 4:
+                viewInventorySummary(inventory);
+                break;
+            case 5:
+                issueBlood(inventory);
+                break;
+            case 6:
+                std::cout << "Saving data and exiting. Goodbye!\n";
+                break;
+            default:
+                std::cout << "Invalid choice. Please try again.\n";
+        }
+        std::cout << "\nPress Enter to continue...";
+        std::cin.get(); // Wait for user to press Enter
+    } while (choice != 6);
+
+    // Save all data to the file before exiting
+    saveData(inventory, filename);
+
+    return 0;
+}
+
+// --- Function Definitions ---
+
+void displayMenu() {
+    // Clear console (basic cross-platform way)
+    std::cout << "\033[2J\033[1;1H"; 
+    std::cout << "--- Blood Bank Management System ---\n";
+    std::cout << "1. Add a new donation\n";
+    std::cout << "2. Search for a donation (by Donor or Group)\n";
+    std::cout << "3. View all donation records\n";
+    std::cout << "4. View inventory summary (Available units)\n";
+    std::cout << "5. Issue a blood unit\n";
+    std::cout << "6. Save and Exit\n";
+    std::cout << "--------------------------------------\n";
+}
+
+void addDonation(std::vector<Donation>& inventory) {
+    std::string id, name, group, date;
+    int quantity;
+    std::cout << "Enter Donation ID (e.g., D1001): ";
+    getline(std::cin, id);
+    std::cout << "Enter Donor Name: ";
+    getline(std::cin, name);
+    std::cout << "Enter Blood Group (e.g., A+, O-): ";
+    getline(std::cin, group);
+    std::cout << "Enter Donation Date (YYYY-MM-DD): ";
+    getline(std::cin, date);
+    std::cout << "Enter Quantity (ml): ";
+    std::cin >> quantity;
+
+    // Check for duplicate ID
+    for (const auto& record : inventory) {
+        if (record.donationID == id) {
+            std::cout << "Error: A donation with this ID already exists.\n";
+            return;
+        }
+    }
+
+    inventory.emplace_back(id, name, group, date, quantity);
+    std::cout << "Donation added successfully!\n";
+}
+
+void viewAllDonations(const std::vector<Donation>& inventory) {
+    if (inventory.empty()) {
+        std::cout << "No donation records found.\n";
+        return;
+    }
+    std::cout << "--- All Donation Records ---\n";
+    for (const auto& record : inventory) {
+        std::cout << "ID: " << record.donationID << ", Donor: " << record.donorName
+                  << ", Group: " << record.bloodGroup << ", Date: " << record.donationDate
+                  << ", Qty: " << record.quantity << "ml, Status: " << record.status << "\n";
+    }
+}
+
+void viewInventorySummary(const std::vector<Donation>& inventory) {
+    if (inventory.empty()) {
+        std::cout << "Inventory is empty.\n";
+        return;
+    }
+
+    std::map<std::string, int> summary;
+    for (const auto& record : inventory) {
+        if (record.status == "Available") {
+            summary[record.bloodGroup] += record.quantity;
+        }
+    }
+
+    if (summary.empty()) {
+        std::cout << "No blood units are currently available.\n";
+        return;
+    }
+
+    std::cout << "--- Available Blood Inventory Summary ---\n";
+    for (const auto& pair : summary) {
+        std::cout << "Blood Group: " << pair.first << "\t| Total Quantity: " << pair.second << "ml\n";
+    }
+}
+
+void searchDonation(const std::vector<Donation>& inventory) {
+    std::string searchTerm;
+    std::cout << "Enter search term (Donor Name or Blood Group): ";
+    getline(std::cin, searchTerm);
+
+    bool found = false;
+    for (const auto& record : inventory) {
+        if (record.donorName.find(searchTerm) != std::string::npos || record.bloodGroup == searchTerm) {
+            std::cout << "Record Found:\n";
+            std::cout << "ID: " << record.donationID << ", Donor: " << record.donorName
+                      << ", Group: " << record.bloodGroup << ", Status: " << record.status << "\n";
+            found = true;
+        }
+    }
+    if (!found) {
+        std::cout << "No record found with that search term.\n";
+    }
+}
+
+void issueBlood(std::vector<Donation>& inventory) {
+    std::string bloodGroup;
+    std::cout << "Enter the Blood Group to issue (e.g., A+): ";
+    getline(std::cin, bloodGroup);
+
+    // Find the first available unit of this blood group
+    for (auto& record : inventory) {
+        if (record.bloodGroup == bloodGroup && record.status == "Available") {
+            record.status = "Issued";
+            std::cout << "Successfully issued " << record.quantity << "ml of " << bloodGroup
+                      << " (Donation ID: " << record.donationID << ").\n";
+            return;
+        }
+    }
+
+    // If loop finishes without returning, no unit was found
+    std::cout << "Error: No available units of blood group '" << bloodGroup << "' found.\n";
+}
+
+
+void saveData(const std::vector<Donation>& inventory, const std::string& filename) {
+    std::ofstream outFile(filename);
+    if (!outFile.is_open()) {
+        std::cerr << "Error: Could not open file for writing.\n";
+        return;
+    }
+    // Header row
+    outFile << "DonationID,DonorName,BloodGroup,DonationDate,Quantity,Status\n";
+    for (const auto& record : inventory) {
+        outFile << record.donationID << "," << record.donorName << "," << record.bloodGroup
+                << "," << record.donationDate << "," << record.quantity << "," << record.status << "\n";
+    }
+    outFile.close();
+}
+
+void loadData(std::vector<Donation>& inventory, const std::string& filename) {
+    std::ifstream inFile(filename);
+    if (!inFile.is_open()) {
+        return; // File doesn't exist yet, which is fine
+    }
+
+    std::string line;
+    // Skip the header row
+    getline(inFile, line);
+
+    while (getline(inFile, line)) {
+        std::stringstream ss(line);
+        std::string id, name, group, date, qtyStr, status;
+        int quantity;
+
+        getline(ss, id, ',');
+        getline(ss, name, ',');
+        getline(ss, group, ',');
+        getline(ss, date, ',');
+        getline(ss, qtyStr, ',');
+        getline(ss, status, ',');
+        
+        try {
+            quantity = std::stoi(qtyStr);
+        } catch (...) {
+            quantity = 0; // Default value on error
+        }
+        
+        // Recreate the donation object
+        Donation record(id, name, group, date, quantity);
+        record.status = status;
+        inventory.push_back(record);
+    }
+    inFile.close();
+}
